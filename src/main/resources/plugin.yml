@@ -1,7 +1,7 @@
 name: CopperKingdom
 version: '${project.version}'
 main: org.xpfarm.copperkingdom.CopperKingdom
-api-version: '1.21'
+api-version: '26.3'
 description: Copper-based weapons with mythic lore mechanics including healing, grounding, and storm interactions
 author: Carmelo Santana
 website: https://xpfarm.org
