@@ -40,13 +40,13 @@ The Copper Kingdom now embraces ancient magic, grounding, and healing lore that 
 
 - **Copper Block Resistance**: Standing within 5 blocks of copper blocks while holding copper weapons grants Resistance I
 - **Crop Fertility**: Buried copper blocks (underground) accelerate crop growth within 3-block radius by 30%
-- **Earth Grounding**: Copper weapons recharge durability slowly when near copper blocks (0.01 per tick chance)
+- **Earth Grounding**: Copper weapons recharge durability slowly when near copper blocks (0.01 per tick chance). The grounding check runs at most once per player every `copper_lore.grounding.scan_interval_ticks` (default 10) and only when the player enters a new block; `resistance_radius` is capped at 8
 
 ### ⛈️ Storm & Lightning Mastery
 
 - **Storm Bonus**: 20% extra damage during rain, 50% extra damage during thunderstorms
 - **Lightning Strike**: Right-click with copper weapons to strike lightning at target location (10-minute cooldown)
-- **Electric Conductivity**: Lightning strikes deal 6 damage in 2-block radius
+- **Electric Conductivity**: Lightning strikes deal 6 damage in 2-block radius (`copper_lore.storm.lightning_radius`, capped at 16)
 - **Storm Recharge**: Copper tools near copper blocks restore durability faster during storms
 
 ## 🧱 Crafting Recipes

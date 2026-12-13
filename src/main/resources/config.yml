@@ -120,7 +120,8 @@ copper_lore:
   # Grounding & Plant Fertility
   grounding:
     copper_block_type: "COPPER_BLOCK" # Block type for grounding effects
-    resistance_radius: 5            # Radius for resistance effect near copper blocks
+    resistance_radius: 5            # Radius for resistance effect near copper blocks (capped at 8)
+    scan_interval_ticks: 10         # Min ticks between grounding scans per player (CPU guard)
     resistance_level: 0             # Resistance I (0-based)
     crop_acceleration_radius: 3     # Radius for crop growth acceleration
     crop_growth_bonus: 0.3          # 30% chance for bonus growth tick
@@ -132,7 +133,7 @@ copper_lore:
     thunderstorm_bonus_multiplier: 1.5 # 50% bonus damage during thunderstorms
     lightning_cooldown_seconds: 600 # 10 minute cooldown for lightning strikes
     lightning_damage: 6.0           # Lightning strike damage
-    lightning_radius: 2             # Lightning effect radius
+    lightning_radius: 2             # Lightning effect radius (capped at 16)
     recharge_per_block_per_tick: 0.01 # Durability recharge rate near copper blocks
     recharge_radius: 3              # Radius for durability recharge effect
 

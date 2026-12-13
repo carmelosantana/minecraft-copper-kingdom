@@ -13,6 +13,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.xpfarm.copperkingdom.commands.CopperKingdomCommand.RecipientMode;
 
 /**
@@ -49,5 +51,13 @@ class CopperKingdomCommandTest {
     @DisplayName("console without a target is told to specify one (no exception)")
     void consoleWithoutTargetNeedsTarget() {
         assertEquals(RecipientMode.CONSOLE_NEEDS_TARGET, CopperKingdomCommand.recipientMode(false, false));
+    }
+
+    @Test
+    @DisplayName("a full inventory is reported, not silently swallowed")
+    void droppedLeftoversAreReported() {
+        assertNull(CopperKingdomCommand.droppedNote(0));
+        assertTrue(CopperKingdomCommand.droppedNote(1).contains("dropped at your feet"));
+        assertTrue(CopperKingdomCommand.droppedNote(3).contains("3 items"));
     }
 }

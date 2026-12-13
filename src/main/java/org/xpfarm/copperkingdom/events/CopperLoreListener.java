@@ -15,6 +15,7 @@ import org.bukkit.event.block.BlockGrowEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.potion.PotionEffect;
@@ -37,6 +38,7 @@ public class CopperLoreListener implements Listener {
     private final CopperKingdom plugin;
     private final Random random = new Random();
     private final Map<UUID, Long> lightningCooldowns = new ConcurrentHashMap<>();
+    private final LoreMath groundingThrottle = new LoreMath();
 
     public CopperLoreListener(CopperKingdom plugin) {
         this.plugin = plugin;
@@ -59,6 +61,9 @@ public class CopperLoreListener implements Listener {
      * Process sunrise regeneration effects for all online players
      */
     private void processSunriseEffects() {
+        if (Bukkit.getOnlinePlayers().isEmpty()) {
+            return;
+        }
         long sunriseStart = plugin.getConfig().getLong("copper_lore.healing.sunrise_time_start", 23000);
         long sunriseEnd = plugin.getConfig().getLong("copper_lore.healing.sunrise_time_end", 1000);
         int regenerationLevel = plugin.getConfig().getInt("copper_lore.healing.regeneration_level", 0);
@@ -167,31 +172,54 @@ public class CopperLoreListener implements Listener {
     /**
      * Handle grounding resistance effects when near copper blocks
      */
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onPlayerMove(PlayerMoveEvent event) {
+        Location from = event.getFrom();
+        Location to = event.getTo();
+        // Cheap exits first: head-only turns and moves within the same block do nothing.
+        if (!LoreMath.changedBlock(from.getBlockX(), from.getBlockY(), from.getBlockZ(),
+                to.getBlockX(), to.getBlockY(), to.getBlockZ())) {
+            return;
+        }
+
         Player player = event.getPlayer();
         ItemStack weapon = player.getInventory().getItemInMainHand();
-
         if (!CopperWeapons.isCopperWeapon(weapon)) {
             return;
         }
 
-        // Check for nearby copper blocks for grounding effect
-        if (hasNearbyCopperBlock(player.getLocation())) {
-            int resistanceLevel = plugin.getConfig().getInt("copper_lore.grounding.resistance_level", 0);
-            PotionEffect resistance = new PotionEffect(
-                PotionEffectType.RESISTANCE,
-                60, // 3 seconds
-                resistanceLevel,
-                false,
-                false,
-                true
-            );
-            player.addPotionEffect(resistance);
+        int interval = Math.max(1, plugin.getConfig().getInt("copper_lore.grounding.scan_interval_ticks", 10));
+        if (!groundingThrottle.tryScan(player.getUniqueId(), Bukkit.getCurrentTick(), interval)) {
+            return;
         }
 
-        // Handle durability recharge near copper blocks
-        rechargeDurabilityNearCopper(player, weapon);
+        // One scan per event, shared by the resistance and recharge effects.
+        if (!hasNearbyCopperBlock(to)) {
+            return;
+        }
+
+        int resistanceLevel = plugin.getConfig().getInt("copper_lore.grounding.resistance_level", 0);
+        PotionEffect resistance = new PotionEffect(
+            PotionEffectType.RESISTANCE,
+            60, // 3 seconds
+            resistanceLevel,
+            false,
+            false,
+            true
+        );
+        player.addPotionEffect(resistance);
+
+        rechargeDurabilityNearCopper(weapon, interval);
+    }
+
+    /**
+     * Drop per-player state when a player leaves so the maps don't grow without bound.
+     */
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        lightningCooldowns.remove(playerId);
+        groundingThrottle.forget(playerId);
     }
 
     /**
@@ -278,7 +306,9 @@ public class CopperLoreListener implements Listener {
      * Check if there are copper blocks within grounding radius
      */
     private boolean hasNearbyCopperBlock(Location location) {
-        int radius = plugin.getConfig().getInt("copper_lore.grounding.resistance_radius", 5);
+        int radius = LoreMath.clampRadius(
+            plugin.getConfig().getInt("copper_lore.grounding.resistance_radius", 5),
+            LoreMath.MAX_GROUNDING_RADIUS);
         String copperBlockType = plugin.getConfig().getString("copper_lore.grounding.copper_block_type", "COPPER_BLOCK");
         Material copperMaterial = Material.getMaterial(copperBlockType);
 
@@ -286,11 +316,14 @@ public class CopperLoreListener implements Listener {
             return false;
         }
 
+        World world = location.getWorld();
+        int bx = location.getBlockX();
+        int by = location.getBlockY();
+        int bz = location.getBlockZ();
         for (int x = -radius; x <= radius; x++) {
             for (int y = -radius; y <= radius; y++) {
                 for (int z = -radius; z <= radius; z++) {
-                    Block block = location.clone().add(x, y, z).getBlock();
-                    if (block.getType() == copperMaterial) {
+                    if (world.getType(bx + x, by + y, bz + z) == copperMaterial) {
                         return true;
                     }
                 }
@@ -329,12 +362,8 @@ public class CopperLoreListener implements Listener {
     /**
      * Recharge durability of copper weapons near copper blocks
      */
-    private void rechargeDurabilityNearCopper(Player player, ItemStack weapon) {
-        if (!CopperWeapons.isCopperWeapon(weapon) || !weapon.hasItemMeta()) {
-            return;
-        }
-
-        if (!hasNearbyCopperBlock(player.getLocation())) {
+    private void rechargeDurabilityNearCopper(ItemStack weapon, int ticksSinceLastScan) {
+        if (!weapon.hasItemMeta()) {
             return;
         }
 
@@ -342,7 +371,7 @@ public class CopperLoreListener implements Listener {
         
         // Only recharge if weapon is damaged and has durability
         if (weapon.getItemMeta() instanceof Damageable damageable && weapon.getType().getMaxDurability() > 0) {
-            if (damageable.hasDamage() && random.nextDouble() < rechargeRate) {
+            if (damageable.hasDamage() && random.nextDouble() < LoreMath.chanceOverTicks(rechargeRate, ticksSinceLastScan)) {
                 // Apply small durability restoration
                 int currentDamage = damageable.getDamage();
                 if (currentDamage > 0) {
@@ -358,14 +387,17 @@ public class CopperLoreListener implements Listener {
      */
     private void strikeLightning(Player player, Location target) {
         double damage = plugin.getConfig().getDouble("copper_lore.storm.lightning_damage", 6.0);
-        int radius = plugin.getConfig().getInt("copper_lore.storm.lightning_radius", 2);
+        int radius = LoreMath.clampRadius(
+            plugin.getConfig().getInt("copper_lore.storm.lightning_radius", 2),
+            LoreMath.MAX_LIGHTNING_RADIUS);
 
         // Strike lightning
         player.getWorld().strikeLightning(target);
 
         // Damage nearby entities
-        for (LivingEntity entity : target.getWorld().getLivingEntities()) {
-            if (entity.getLocation().distance(target) <= radius && entity != player) {
+        double radiusSquared = (double) radius * radius;
+        for (LivingEntity entity : target.getWorld().getNearbyLivingEntities(target, radius)) {
+            if (entity != player && entity.getLocation().distanceSquared(target) <= radiusSquared) {
                 entity.damage(damage, player);
             }
         }

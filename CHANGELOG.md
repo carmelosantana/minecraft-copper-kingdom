@@ -2,6 +2,24 @@
 
 All notable changes to Copper Kingdom are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- The grounding check (resistance and durability recharge near copper blocks) now
+  skips head-only and same-block moves, scans once per move instead of twice, and runs
+  at most once per player every `copper_lore.grounding.scan_interval_ticks` (new key,
+  default 10). The recharge chance is scaled to the interval, so the average rate is
+  unchanged. `resistance_radius` is capped at 8.
+- The lightning ability looks up only entities near the strike instead of every living
+  entity in the world; `lightning_radius` is capped at 16.
+
+### Fixed
+
+- `/copperkingdom give` and `blessed` drop the item at the recipient's feet and say so
+  when their inventory is full, instead of announcing a gift that was discarded.
+- Lightning cooldown and grounding-throttle entries are removed when a player quits.
+
 ## 0.2.1 - 2026-07-19
 
 ### Fixed

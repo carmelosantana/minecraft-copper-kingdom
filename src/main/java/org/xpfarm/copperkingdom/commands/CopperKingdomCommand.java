@@ -21,6 +21,7 @@ import org.xpfarm.copperkingdom.util.PlayerLookup;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 public class CopperKingdomCommand implements CommandExecutor, TabCompleter {
 
@@ -97,8 +98,8 @@ public class CopperKingdomCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        recipient.getInventory().addItem(item);
-        announceGift(sender, recipient, itemName.replace("_", " "));
+        int dropped = deliver(recipient, item);
+        announceGift(sender, recipient, itemName.replace("_", " "), dropped);
 
         return true;
     }
@@ -168,11 +169,15 @@ public class CopperKingdomCommand implements CommandExecutor, TabCompleter {
      * Tells the sender (and, for a cross-player gift, the recipient) that an item changed
      * hands. {@code prettyName} is the human-readable item name with underscores removed.
      */
-    private void announceGift(CommandSender sender, Player recipient, String prettyName) {
+    private void announceGift(CommandSender sender, Player recipient, String prettyName, int dropped) {
+        String dropNote = droppedNote(dropped);
         if (recipient.equals(sender)) {
             sender.sendMessage(Component.text("Given you a ", NamedTextColor.GREEN)
                 .append(Component.text(prettyName, NamedTextColor.GOLD))
                 .append(Component.text("!", NamedTextColor.GREEN)));
+            if (dropNote != null) {
+                sender.sendMessage(Component.text(dropNote, NamedTextColor.YELLOW));
+            }
             return;
         }
         sender.sendMessage(Component.text("Given a ", NamedTextColor.GREEN)
@@ -181,6 +186,37 @@ public class CopperKingdomCommand implements CommandExecutor, TabCompleter {
         recipient.sendMessage(Component.text("You have received a ", NamedTextColor.GREEN)
             .append(Component.text(prettyName, NamedTextColor.GOLD))
             .append(Component.text("!", NamedTextColor.GREEN)));
+        if (dropNote != null) {
+            sender.sendMessage(Component.text(recipient.getName() + "'s inventory was full: "
+                + dropNote, NamedTextColor.YELLOW));
+            recipient.sendMessage(Component.text(dropNote, NamedTextColor.YELLOW));
+        }
+    }
+
+    /**
+     * Adds the item to the recipient's inventory and drops whatever didn't fit at their
+     * feet, so a full inventory never silently eats the item.
+     *
+     * @return the number of items dropped on the ground
+     */
+    private int deliver(Player recipient, ItemStack item) {
+        Map<Integer, ItemStack> leftovers = recipient.getInventory().addItem(item);
+        int dropped = 0;
+        for (ItemStack leftover : leftovers.values()) {
+            recipient.getWorld().dropItemNaturally(recipient.getLocation(), leftover);
+            dropped += leftover.getAmount();
+        }
+        return dropped;
+    }
+
+    /** The player-facing note for items dropped on the ground, or null when none were. */
+    static String droppedNote(int dropped) {
+        if (dropped <= 0) {
+            return null;
+        }
+        return dropped == 1
+            ? "Inventory full: the item was dropped at your feet."
+            : "Inventory full: " + dropped + " items were dropped at your feet.";
     }
 
     private boolean handleReloadCommand(CommandSender sender) {
@@ -295,8 +331,8 @@ public class CopperKingdomCommand implements CommandExecutor, TabCompleter {
             weapon.setItemMeta(meta);
         }
 
-        recipient.getInventory().addItem(weapon);
-        announceGift(sender, recipient, "blessed " + weaponName.replace("_", " "));
+        int dropped = deliver(recipient, weapon);
+        announceGift(sender, recipient, "blessed " + weaponName.replace("_", " "), dropped);
 
         return true;
     }
